@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>墨云 InkCloud · 云打印管理平台</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F6F8FA;
+    --surface:#FFFFFF;
+    --ink:#14171F;
+    --ink-soft:#5B6270;
+    --ink-faint:#9AA1AE;
+    --line:#E4E7EC;
+    --brand:#2451FF;
+    --brand-soft:#EAF0FF;
+    --cyan:#05B4D6;
+    --magenta:#E23D82;
+    --yellow:#F0B400;
+    --success:#1FAE6B;
+    --success-soft:#E7F8EF;
+    --danger:#E0483E;
+    --danger-soft:#FDEBEA;
+    --warn-soft:#FFF6E0;
+    --radius:14px;
+    --shadow: 0 1px 2px rgba(20,23,31,0.04), 0 8px 24px -12px rgba(20,23,31,0.10);
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{
+    font-family:'Inter',-apple-system,sans-serif;
+    background:var(--paper);
+    color:var(--ink);
+    -webkit-font-smoothing:antialiased;
+  }
+  h1,h2,h3,.display{font-family:'Sora',sans-serif;}
+  .mono{font-family:'JetBrains Mono',monospace;}
+
+  /* ---------- Layout shell ---------- */
+  .shell{display:flex; min-height:100vh;}
+  .sidebar{
+    width:236px; flex-shrink:0; background:var(--surface);
+    border-right:1px solid var(--line);
+    display:flex; flex-direction:column;
+    position:sticky; top:0; height:100vh;
+  }
+  .brand{
+    display:flex; align-items:center; gap:10px;
+    padding:22px 20px 18px 20px;
+    border-bottom:1px solid var(--line);
+  }
+  .brand-mark{
+    width:34px; height:34px; border-radius:9px;
+    background:linear-gradient(135deg, var(--cyan), var(--brand) 55%, var(--magenta));
+    display:flex; align-items:center; justify-content:center;
+    color:white; font-family:'Sora'; font-weight:800; font-size:14px;
+    flex-shrink:0;
+  }
+  .brand-text{font-family:'Sora'; font-weight:700; font-size:16.5px; letter-spacing:-0.01em;}
+  .brand-sub{font-size:11px; color:var(--ink-faint); margin-top:1px;}
+
+  .nav{padding:14px 12px; display:flex; flex-direction:column; gap:2px; flex:1;}
+  .nav-item{
+    display:flex; align-items:center; gap:11px;
+    padding:10px 12px; border-radius:10px;
+    color:var(--ink-soft); font-size:14px; font-weight:500;
+    cursor:pointer; transition:background .15s, color .15s;
+    border:none; background:none; width:100%; text-align:left;
+  }
+  .nav-item svg{flex-shrink:0; opacity:0.85;}
+  .nav-item:hover{background:var(--paper); color:var(--ink);}
+  .nav-item.active{background:var(--brand-soft); color:var(--brand); font-weight:600;}
+  .nav-item.active svg{opacity:1;}
+
+  .sidebar-foot{padding:14px; border-top:1px solid var(--line);}
+  .queue-chip{
+    display:flex; align-items:center; gap:8px;
+    background:var(--paper); border:1px solid var(--line);
+    border-radius:10px; padding:10px 12px;
+  }
+  .pulse-dot{
+    width:8px; height:8px; border-radius:50%; background:var(--success);
+    box-shadow:0 0 0 rgba(31,174,107,0.5);
+    animation:pulse 2s infinite;
+    flex-shrink:0;
+  }
+  @keyframes pulse{
+    0%{box-shadow:0 0 0 0 rgba(31,174,107,0.45);}
+    70%{box-shadow:0 0 0 7px rgba(31,174,107,0);}
+    100%{box-shadow:0 0 0 0 rgba(31,174,107,0);}
+  }
+
+  .main{flex:1; min-width:0; display:flex; flex-direction:column;}
+
+  /* ---------- Ticket header (signature element) ---------- */
+  .ticket{
+    margin:20px 24px 0 24px;
+    background:var(--ink);
+    color:#fff;
+    border-radius:var(--radius) var(--radius) 0 0;
+    position:relative;
+    padding:16px 22px;
+    display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:14px;
+  }
+  .ticket::after{
+    content:"";
+    position:absolute; left:0; right:0; bottom:-9px; height:18px;
+    background-image: radial-gradient(circle at 9px 0, transparent 9px, var(--paper) 9.5px);
+    background-size: 18px 18px;
+    background-repeat: repeat-x;
+  }
+  .ticket-stats{display:flex; gap:26px; flex-wrap:wrap;}
+  .ticket-stat{display:flex; flex-direction:column; gap:2px;}
+  .ticket-stat .val{font-family:'JetBrains Mono'; font-size:20px; font-weight:700; display:flex; align-items:center; gap:7px;}
+  .ticket-stat .lbl{font-size:11px; color:rgba(255,255,255,0.55); letter-spacing:0.02em;}
+  .ticket-cmyk{display:flex; gap:4px; align-items:center;}
+  .ticket-cmyk span{width:7px; height:7px; border-radius:50%; display:inline-block;}
+
+  .content{padding:30px 24px 40px 24px; flex:1;}
+  .view{display:none;}
+  .view.active{display:block;}
+
+  .page-head{margin-bottom:22px;}
+  .page-head h1{font-size:22px; font-weight:700; letter-spacing:-0.01em;}
+  .page-head p{color:var(--ink-soft); font-size:13.5px; margin-top:4px;}
+
+  /* ---------- Cards / grid ---------- */
+  .grid{display:grid; gap:16px;}
+  .grid-devices{grid-template-columns:repeat(auto-fill, minmax(268px,1fr));}
+
+  .card{
+    background:var(--surface); border:1px solid var(--line);
+    border-radius:var(--radius); box-shadow:var(--shadow);
+    padding:18px;
+  }
+
+  .dev-card{display:flex; flex-direction:column; gap:12px; cursor:default;}
+  .dev-top{display:flex; align-items:flex-start; justify-content:space-between;}
+  .dev-name{font-weight:600; font-size:14.5px;}
+  .dev-id{color:var(--ink-faint); font-size:11.5px; margin-top:2px;}
+  .status-pill{
+    font-size:11px; font-weight:600; padding:4px 9px; border-radius:20px;
+    display:flex; align-items:center; gap:5px; white-space:nowrap;
+  }
+  .status-pill .dot{width:6px; height:6px; border-radius:50%;}
+  .st-online{background:var(--success-soft); color:var(--success);}
+  .st-online .dot{background:var(--success);}
+  .st-offline{background:#F1F2F5; color:var(--ink-faint);}
+  .st-offline .dot{background:var(--ink-faint);}
+  .st-fault{background:var(--danger-soft); color:var(--danger);}
+  .st-fault .dot{background:var(--danger); animation:pulse 1.4s infinite;}
+
+  .toner-row{display:flex; gap:5px;}
+  .toner{flex:1; height:6px; border-radius:4px; background:#EEF0F3; overflow:hidden; position:relative;}
+  .toner i{display:block; height:100%; border-radius:4px;}
+  .toner-labels{display:flex; justify-content:space-between; font-size:10px; color:var(--ink-faint); font-family:'JetBrains Mono';}
+
+  .dev-meta{display:flex; justify-content:space-between; font-size:12px; color:var(--ink-soft); border-top:1px dashed var(--line); padding-top:10px;}
+  .dev-actions{display:flex; gap:8px;}
+  .btn-mini{
+    font-size:12px; font-weight:600; padding:6px 10px; border-radius:8px;
+    border:1px solid var(--line); background:var(--surface); color:var(--ink-soft);
+    cursor:pointer; transition:all .15s;
+  }
+  .btn-mini:hover{border-color:var(--brand); color:var(--brand);}
+
+  /* ---------- Buttons ---------- */
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    padding:10px 18px; border-radius:10px; font-weight:600; font-size:13.5px;
+    border:none; cursor:pointer; transition:transform .1s, opacity .15s, background .15s;
+  }
+  .btn-primary{background:var(--brand); color:white;}
+  .btn-primary:hover{opacity:0.9;}
+  .btn-primary:active{transform:scale(0.98);}
+  .btn-outline{background:var(--surface); border:1px solid var(--line); color:var(--ink);}
+  .btn-outline:hover{border-color:var(--ink);}
+  .btn-ghost{background:transparent; border:none; color:var(--ink-soft); font-weight:500;}
+
+  /* ---------- Two column layout for dashboard ---------- */
+  .dash-grid{display:grid; grid-template-columns:1.55fr 1fr; gap:18px; align-items:start;}
+  @media (max-width:980px){.dash-grid{grid-template-columns:1fr;}}
+
+  .section-title{font-family:'Sora'; font-size:14px; font-weight:700; margin-bottom:12px; display:flex; align-items:center; gap:8px;}
+  .section-title .eyebrow{font-size:10.5px; font-weight:700; color:var(--brand); background:var(--brand-soft); padding:2px 7px; border-radius:5px; letter-spacing:0.03em; font-family:'JetBrains Mono';}
+
+  /* ---------- AI panel ---------- */
+  .ai-card{display:flex; flex-direction:column; height:560px;}
+  .ai-head{display:flex; align-items:center; gap:10px; padding-bottom:12px; border-bottom:1px solid var(--line); margin-bottom:12px;}
+  .ai-avatar{width:32px; height:32px; border-radius:9px; background:linear-gradient(135deg,var(--cyan),var(--brand)); flex-shrink:0;}
+  .ai-messages{flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:12px; padding-right:4px;}
+  .msg{max-width:88%; font-size:13.5px; line-height:1.55; padding:10px 13px; border-radius:12px;}
+  .msg.bot{background:var(--paper); color:var(--ink); align-self:flex-start; border-bottom-left-radius:4px;}
+  .msg.user{background:var(--brand); color:white; align-self:flex-end; border-bottom-right-radius:4px;}
+  .msg.bot .step{display:flex; gap:8px; margin-top:6px; align-items:flex-start;}
+  .msg.bot .step .num{font-family:'JetBrains Mono'; font-size:11px; font-weight:700; color:var(--brand); flex-shrink:0;}
+  .typing{display:flex; gap:4px; padding:12px 13px; background:var(--paper); border-radius:12px; align-self:flex-start; width:fit-content;}
+  .typing span{width:6px; height:6px; border-radius:50%; background:var(--ink-faint); animation:tb 1.2s infinite;}
+  .typing span:nth-child(2){animation-delay:0.15s;} .typing span:nth-child(3){animation-delay:0.3s;}
+  @keyframes tb{0%,60%,100%{transform:translateY(0); opacity:0.4;} 30%{transform:translateY(-4px); opacity:1;}}
+  .ai-input-row{display:flex; gap:8px; margin-top:12px;}
+  .ai-input-row input{
+    flex:1; border:1px solid var(--line); border-radius:10px; padding:10px 13px;
+    font-size:13.5px; font-family:'Inter'; outline:none;
+  }
+  .ai-input-row input:focus{border-color:var(--brand);}
+  .quick-tags{display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;}
+  .quick-tag{font-size:11.5px; padding:5px 10px; background:var(--paper); border:1px solid var(--line); border-radius:20px; cursor:pointer; color:var(--ink-soft);}
+  .quick-tag:hover{border-color:var(--brand); color:var(--brand);}
+
+  /* ---------- Upload / print view ---------- */
+  .upload-layout{display:grid; grid-template-columns:1.3fr 1fr; gap:18px;}
+  @media (max-width:980px){.upload-layout{grid-template-columns:1fr;}}
+  .dropzone{
+    border:2px dashed var(--line); border-radius:var(--radius);
+    padding:44px 20px; text-align:center; background:var(--surface);
+    transition:border-color .15s, background .15s; cursor:pointer;
+  }
+  .dropzone.drag{border-color:var(--brand); background:var(--brand-soft);}
+  .dropzone svg{margin-bottom:12px;}
+  .dropzone h3{font-size:15px; font-weight:600; margin-bottom:4px;}
+  .dropzone p{font-size:12.5px; color:var(--ink-faint);}
+
+  .opt-group{margin-top:18px; display:flex; flex-direction:column; gap:14px;}
+  .opt-label{font-size:12.5px; font-weight:600; color:var(--ink-soft); margin-bottom:8px; display:block;}
+  .seg{display:flex; background:var(--paper); border:1px solid var(--line); border-radius:10px; padding:3px; gap:3px;}
+  .seg button{flex:1; border:none; background:none; padding:8px; border-radius:8px; font-size:12.5px; font-weight:600; color:var(--ink-soft); cursor:pointer;}
+  .seg button.active{background:var(--surface); color:var(--brand); box-shadow:var(--shadow);}
+  .stepper{display:flex; align-items:center; gap:12px;}
+  .stepper button{width:30px; height:30px; border-radius:8px; border:1px solid var(--line); background:var(--surface); font-size:15px; cursor:pointer;}
+  .stepper .n{font-family:'JetBrains Mono'; font-weight:700; font-size:15px; width:24px; text-align:center;}
+  select.pick{
+    width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--line);
+    font-size:13.5px; font-family:'Inter'; color:var(--ink); background:var(--surface); outline:none;
+  }
+
+  .queue-list{display:flex; flex-direction:column; gap:10px;}
+  .queue-row{display:flex; align-items:center; gap:12px; padding:11px; border:1px solid var(--line); border-radius:11px;}
+  .avatar{width:30px; height:30px; border-radius:50%; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:white; font-size:12px; font-weight:700; font-family:'Sora';}
+  .queue-info{flex:1; min-width:0;}
+  .queue-info .fname{font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .queue-info .fmeta{font-size:11px; color:var(--ink-faint); margin-top:1px;}
+  .progress-bar{height:5px; background:#EEF0F3; border-radius:4px; margin-top:6px; overflow:hidden;}
+  .progress-bar i{display:block; height:100%; background:var(--brand); border-radius:4px;}
+  .queue-pct{font-family:'JetBrains Mono'; font-size:11px; color:var(--ink-faint); flex-shrink:0;}
+
+  /* ---------- Scan/convert view ---------- */
+  .scan-grid{grid-template-columns:repeat(auto-fill, minmax(230px,1fr));}
+  .scan-card{padding:0; overflow:hidden;}
+  .scan-thumb{
+    height:130px; background:linear-gradient(135deg,#F1F3F6,#E6E9EE);
+    display:flex; align-items:center; justify-content:center; position:relative;
+  }
+  .scan-body{padding:14px;}
+  .scan-name{font-size:13.5px; font-weight:600; margin-bottom:2px;}
+  .scan-meta{font-size:11.5px; color:var(--ink-faint); margin-bottom:12px;}
+  .scan-actions{display:flex; gap:8px;}
+  .format-badge{
+    position:absolute; top:9px; left:9px; background:rgba(20,23,31,0.75); color:white;
+    font-size:10px; font-weight:700; padding:3px 7px; border-radius:6px; font-family:'JetBrains Mono';
+  }
+
+  /* ---------- Drivers view ---------- */
+  .filter-row{display:flex; gap:10px; margin-bottom:18px; flex-wrap:wrap;}
+  .filter-row select, .filter-row input{
+    padding:9px 12px; border-radius:9px; border:1px solid var(--line); font-size:13px; font-family:'Inter'; outline:none; background:var(--surface);
+  }
+  .driver-row{
+    display:flex; align-items:center; gap:16px; padding:15px 16px;
+    border:1px solid var(--line); border-radius:12px; background:var(--surface); margin-bottom:10px;
+  }
+  .driver-icon{width:40px; height:40px; border-radius:10px; background:var(--brand-soft); display:flex; align-items:center; justify-content:center; flex-shrink:0;}
+  .driver-info{flex:1; min-width:0;}
+  .driver-name{font-weight:600; font-size:13.5px;}
+  .driver-meta{font-size:11.5px; color:var(--ink-faint); margin-top:2px;}
+
+  /* ---------- Login ---------- */
+  .login-wrap{display:flex; align-items:center; justify-content:center; min-height:70vh;}
+  .login-card{width:380px; padding:32px 30px;}
+  .login-tabs{display:flex; gap:6px; background:var(--paper); border-radius:10px; padding:3px; margin-bottom:22px;}
+  .login-tabs button{flex:1; padding:9px; border:none; background:none; border-radius:8px; font-weight:600; font-size:13px; color:var(--ink-soft); cursor:pointer;}
+  .login-tabs button.active{background:var(--surface); color:var(--brand); box-shadow:var(--shadow);}
+  .field{margin-bottom:14px;}
+  .field label{font-size:12px; font-weight:600; color:var(--ink-soft); display:block; margin-bottom:6px;}
+  .field input{width:100%; padding:11px 13px; border:1px solid var(--line); border-radius:10px; font-size:13.5px; outline:none;}
+  .field input:focus{border-color:var(--brand);}
+
+  .topbar-user{display:flex; align-items:center; gap:10px; margin-left:auto;}
+
+  ::-webkit-scrollbar{width:7px;}
+  ::-webkit-scrollbar-thumb{background:#D6DAE1; border-radius:10px;}
+
+  .toast{
+    position:fixed; bottom:24px; right:24px; background:var(--ink); color:white;
+    padding:12px 18px; border-radius:10px; font-size:13px; box-shadow:var(--shadow);
+    display:flex; align-items:center; gap:9px; z-index:999;
+    transform:translateY(20px); opacity:0; transition:all .25s;
+    pointer-events:none;
+  }
+  .toast.show{transform:translateY(0); opacity:1;}
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- ================= SIDEBAR ================= -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">墨</div>
+      <div>
+        <div class="brand-text">墨云 InkCloud</div>
+        <div class="brand-sub">云打印管理平台</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="nav-item active" data-view="dashboard">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        设备概览
+      </button>
+      <button class="nav-item" data-view="print">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        打印任务
+      </button>
+      <button class="nav-item" data-view="scan">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+        文档转换
+      </button>
+      <button class="nav-item" data-view="drivers">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        驱动下载
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="queue-chip">
+        <span class="pulse-dot"></span>
+        <div style="flex:1;">
+          <div style="font-size:11px; color:var(--ink-faint);">当前排队打印</div>
+          <div class="mono" style="font-weight:700; font-size:15px;" id="sideQueueCount">5 人</div>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= MAIN ================= -->
+  <main class="main">
+
+    <!-- Ticket-style live header -->
+    <div class="ticket">
+      <div class="ticket-stats">
+        <div class="ticket-stat">
+          <div class="val"><span class="pulse-dot" style="background:#5CE0A0; box-shadow:none;"></span><span id="ticketQueue">5</span></div>
+          <div class="lbl">正在排队打印 · 人</div>
+        </div>
+        <div class="ticket-stat">
+          <div class="val" id="ticketOnline">7 / 9</div>
+          <div class="lbl">设备在线 / 总数</div>
+        </div>
+        <div class="ticket-stat">
+          <div class="val" id="ticketFault">1</div>
+          <div class="lbl">故障待处理</div>
+        </div>
+        <div class="ticket-stat">
+          <div class="val">
+            <div class="ticket-cmyk">
+              <span style="background:var(--cyan);"></span><span style="background:var(--magenta);"></span><span style="background:var(--yellow);"></span><span style="background:#fff;"></span>
+            </div>
+          </div>
+          <div class="lbl">墨盒健康 · 良好</div>
+        </div>
+      </div>
+      <div class="topbar-user" id="topbarUser">
+        <button class="btn btn-outline" style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.2); color:#fff;" id="loginBtn">登录 / 注册</button>
+      </div>
+    </div>
+
+    <div class="content" style="padding-top:26px;">
+
+      <!-- ============ DASHBOARD VIEW ============ -->
+      <section class="view active" id="view-dashboard">
+        <div class="page-head">
+          <h1>设备概览</h1>
+          <p>实时查看打印机在线状态、连接情况，并通过 AI 诊断快速定位问题</p>
+        </div>
+
+        <div class="dash-grid">
+          <div>
+            <div class="section-title"><span class="eyebrow">LIVE</span>设备列表</div>
+            <div class="grid grid-devices" id="deviceGrid"></div>
+          </div>
+
+          <div>
+            <div class="section-title"><span class="eyebrow">AI</span>云端智能诊断</div>
+            <div class="card ai-card">
+              <div class="ai-head">
+                <div class="ai-avatar"></div>
+                <div>
+                  <div style="font-weight:700; font-size:13.5px;">墨云助手</div>
+                  <div style="font-size:11px; color:var(--success);">● 在线 · 已连接云端诊断引擎</div>
+                </div>
+              </div>
+              <div class="ai-messages" id="aiMessages">
+                <div class="msg bot">你好，我是墨云 AI 诊断助手。请描述打印机遇到的问题，比如"卡纸""打印有条纹""无法连接网络"，我会结合设备实时数据帮你排查。</div>
+              </div>
+              <div class="quick-tags">
+                <span class="quick-tag" data-q="打印机卡纸了">卡纸</span>
+                <span class="quick-tag" data-q="打印出来有条纹">打印有条纹</span>
+                <span class="quick-tag" data-q="连不上网络">无法连接</span>
+                <span class="quick-tag" data-q="墨盒提示缺墨">缺墨提示</span>
+              </div>
+              <div class="ai-input-row">
+                <input type="text" id="aiInput" placeholder="描述你遇到的问题…">
+                <button class="btn btn-primary" id="aiSend">发送</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ PRINT VIEW ============ -->
+      <section class="view" id="view-print">
+        <div class="page-head">
+          <h1>打印任务</h1>
+          <p>上传文件并发送到指定打印机，实时查看排队与打印进度</p>
+        </div>
+
+        <div class="upload-layout">
+          <div>
+            <div class="dropzone" id="dropzone">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#9AA1AE" stroke-width="1.6" style="margin:0 auto 12px auto; display:block;"><path d="M12 16V4M12 4l-4 4M12 4l4 4"/><path d="M20 16v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3"/></svg>
+              <h3>拖拽文件到这里，或点击选择</h3>
+              <p>支持 PDF / Word / 图片，单个文件最大 50MB</p>
+              <input type="file" id="fileInput" style="display:none">
+            </div>
+
+            <div class="opt-group">
+              <div>
+                <span class="opt-label">选择打印机</span>
+                <select class="pick" id="printerPick">
+                  <option selected>行政前台 · HP Laser MFP 136a (1F-Lobby)</option>
+                  <option>财务部 · HP LaserJet Pro M404 (2F-01)</option>
+                  <option>研发部 · Canon iR2625 (3F-02)</option>
+                  <option>会议室B · Epson L15168 (1F-Lobby-2)</option>
+                </select>
+              </div>
+              <div style="display:flex; gap:20px; flex-wrap:wrap;">
+                <div>
+                  <span class="opt-label">颜色模式</span>
+                  <div class="seg" style="width:200px;">
+                    <button class="active" data-seg="color">彩色</button>
+                    <button data-seg="bw">黑白</button>
+                  </div>
+                </div>
+                <div>
+                  <span class="opt-label">双面打印</span>
+                  <div class="seg" style="width:200px;">
+                    <button data-seg="single">单面</button>
+                    <button class="active" data-seg="double">双面</button>
+                  </div>
+                </div>
+              </div>
+              <div>
+                <span class="opt-label">文档转换格式</span>
+                <select class="pick" id="convertPick">
+                  <option value="none">保持原格式打印</option>
+                  <option value="pdf">打印同时转换为 PDF</option>
+                  <option value="docx">打印同时转换为 Word (.docx)</option>
+                  <option value="jpg">打印同时转换为图片 (.jpg)</option>
+                </select>
+              </div>
+              <div>
+                <span class="opt-label">打印份数</span>
+                <div class="stepper">
+                  <button id="cntMinus">−</button>
+                  <div class="n mono" id="cntVal">1</div>
+                  <button id="cntPlus">+</button>
+                </div>
+              </div>
+              <button class="btn btn-primary" style="align-self:flex-start; margin-top:4px;" id="submitPrint">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                加入打印队列
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div class="section-title">
+              <span class="eyebrow mono" id="queueBadge">5 人</span>当前打印队列
+            </div>
+            <div class="queue-list" id="queueList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ SCAN / CONVERT VIEW ============ -->
+      <section class="view" id="view-scan">
+        <div class="page-head">
+          <h1>文档转换</h1>
+          <p>打印机扫描 / 复印生成的原始文件，可在此转换为电子文档并下载</p>
+        </div>
+
+        <div style="margin-bottom:20px; display:flex; gap:12px; flex-wrap:wrap;">
+          <button class="btn btn-primary" id="convertAllBtn">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+            一键 AI 转换为可编辑文档
+          </button>
+          <button class="btn btn-outline">上传扫描图片</button>
+        </div>
+
+        <div class="grid scan-grid" id="scanGrid"></div>
+      </section>
+
+      <!-- ============ DRIVERS VIEW ============ -->
+      <section class="view" id="view-drivers">
+        <div class="page-head">
+          <h1>驱动下载</h1>
+          <p>按品牌、型号与操作系统查找并下载最新打印机驱动程序</p>
+        </div>
+
+        <div class="filter-row">
+          <select><option>全部品牌</option><option>HP 惠普</option><option>Canon 佳能</option><option>Epson 爱普生</option></select>
+          <select><option>全部系统</option><option>Windows 11 / 10</option><option>macOS</option><option>Linux</option></select>
+          <input type="text" placeholder="搜索型号，如 M404" style="width:200px;">
+        </div>
+
+        <div id="driverList"></div>
+      </section>
+
+    </div>
+  </main>
+</div>
+
+<!-- ================= LOGIN MODAL ================= -->
+<div id="loginModal" style="display:none; position:fixed; inset:0; background:rgba(20,23,31,0.45); z-index:100; align-items:center; justify-content:center;">
+  <div class="card login-card" style="position:relative;">
+    <button id="closeLogin" style="position:absolute; top:14px; right:14px; background:none; border:none; font-size:18px; color:var(--ink-faint); cursor:pointer;">✕</button>
+    <div class="login-tabs">
+      <button class="active" data-tab="login">登录</button>
+      <button data-tab="register">注册</button>
+    </div>
+    <div class="field"><label>邮箱 / 工号</label><input type="text" placeholder="name@company.com"></div>
+    <div class="field"><label>密码</label><input type="password" placeholder="••••••••"></div>
+    <button class="btn btn-primary" style="width:100%; margin-top:6px;" id="doLogin">登 录</button>
+    <button class="btn btn-ghost" style="width:100%; margin-top:8px;" id="guestLogin">游客身份体验 →</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ================= DOCUMENT VIEWER MODAL (PDF-style) ================= -->
+<div id="viewerModal" style="display:none; position:fixed; inset:0; background:rgba(10,11,15,0.72); z-index:110; align-items:center; justify-content:center; padding:24px;">
+  <div style="width:600px; max-width:100%; height:86vh; display:flex; flex-direction:column; border-radius:14px; overflow:hidden; box-shadow:0 30px 60px -20px rgba(0,0,0,0.5); background:#3A3D45;">
+
+    <!-- Toolbar -->
+    <div style="display:flex; align-items:center; gap:14px; padding:11px 16px; background:#2A2C33; color:#fff;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#E0483E" stroke-width="2.4" style="flex-shrink:0;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      <div style="flex:1; min-width:0;">
+        <div id="viewerTitle" style="font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">文档预览</div>
+        <div id="viewerMeta" style="font-size:10.5px; color:rgba(255,255,255,0.5); margin-top:1px;">—</div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:6px; background:rgba(255,255,255,0.08); border-radius:8px; padding:3px;">
+        <button id="zoomOut" style="width:24px; height:24px; border:none; background:none; color:#fff; font-size:14px; cursor:pointer; border-radius:6px;">−</button>
+        <span id="zoomLabel" class="mono" style="font-size:11px; width:38px; text-align:center; color:rgba(255,255,255,0.85);">100%</span>
+        <button id="zoomIn" style="width:24px; height:24px; border:none; background:none; color:#fff; font-size:14px; cursor:pointer; border-radius:6px;">+</button>
+      </div>
+
+      <button id="closeViewer" style="background:none; border:none; font-size:16px; color:rgba(255,255,255,0.6); cursor:pointer;">✕</button>
+    </div>
+
+    <!-- Page canvas -->
+    <div style="flex:1; overflow-y:auto; background:#54565E; padding:26px; display:flex; justify-content:center;">
+      <div id="viewerPageWrap" style="transition:transform .15s ease; transform-origin:top center;">
+        <div style="background:#fff; width:380px; min-height:500px; box-shadow:0 8px 24px rgba(0,0,0,0.35); border-radius:2px; padding:34px 30px;">
+          <div id="viewerPage"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom bar: page nav + actions -->
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:11px 16px; background:#2A2C33;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <button id="prevPage" style="width:28px; height:28px; border-radius:7px; border:none; background:rgba(255,255,255,0.08); color:#fff; cursor:pointer;">‹</button>
+        <span class="mono" style="color:#fff; font-size:12px;"><span id="pageCur">1</span> / <span id="pageTotal">1</span> 页</span>
+        <button id="nextPage" style="width:28px; height:28px; border-radius:7px; border:none; background:rgba(255,255,255,0.08); color:#fff; cursor:pointer;">›</button>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-outline" style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.15); color:#fff; padding:7px 14px; font-size:12.5px;" id="viewerDownload">下载</button>
+        <button class="btn btn-primary" style="padding:7px 14px; font-size:12.5px;" id="viewerClose2">关闭</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+
+<!-- 真实文档转换所需的客户端库 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+<script>
+/* ============ DATA ============ */
+const devices = [
+  {name:'财务部 打印机', id:'PR-2F-01', model:'HP LaserJet Pro M404dn', status:'online', ip:'192.168.1.101', last:'刚刚', toner:{c:82,m:75,y:60,k:40}},
+  {name:'研发部 复印一体机', id:'PR-3F-02', model:'Canon iR2625', status:'fault', ip:'192.168.1.108', last:'2分钟前', toner:{c:15,m:22,y:18,k:8}},
+  {name:'行政前台 一体机', id:'PR-1F-00', model:'HP Laser MFP 136a', status:'online', ip:'192.168.1.112', last:'刚刚', toner:{c:0,m:0,y:0,k:72}},
+  {name:'市场部 打印机', id:'PR-4F-03', model:'HP Color LaserJet M255', status:'online', ip:'192.168.1.120', last:'1分钟前', toner:{c:48,m:50,y:44,k:60}},
+  {name:'会议室A 打印机', id:'PR-2F-05', model:'Canon LBP6230', status:'offline', ip:'—', last:'3小时前', toner:{c:0,m:0,y:0,k:30}},
+  {name:'人事部 打印机', id:'PR-3F-07', model:'Epson WF-C5390', status:'online', ip:'192.168.1.131', last:'刚刚', toner:{c:90,m:88,y:84,k:76}},
+];
+
+const statusMap = {
+  online:{cls:'st-online', label:'在线'},
+  offline:{cls:'st-offline', label:'离线'},
+  fault:{cls:'st-fault', label:'故障'},
+};
+const tonerColors = {c:'#05B4D6', m:'#E23D82', y:'#F0B400', k:'#2A2E38'};
+
+function renderDevices(){
+  const grid = document.getElementById('deviceGrid');
+  grid.innerHTML = devices.map(d=>{
+    const s = statusMap[d.status];
+    return `
+    <div class="card dev-card">
+      <div class="dev-top">
+        <div>
+          <div class="dev-name">${d.name}</div>
+          <div class="dev-id mono">${d.id} · ${d.model}</div>
+        </div>
+        <span class="status-pill ${s.cls}"><span class="dot"></span>${s.label}</span>
+      </div>
+      <div>
+        <div class="toner-row">
+          ${['c','m','y','k'].map(k=>`<div class="toner"><i style="width:${d.toner[k]}%; background:${tonerColors[k]};"></i></div>`).join('')}
+        </div>
+        <div class="toner-labels"><span>C</span><span>M</span><span>Y</span><span>K</span></div>
+      </div>
+      <div class="dev-meta">
+        <span>${d.status==='offline' ? '未连接' : 'IP '+d.ip}</span>
+        <span>${d.last}</span>
+      </div>
+      <div class="dev-actions">
+        <button class="btn-mini" onclick="askAIAbout('${d.name}')">AI诊断</button>
+        <button class="btn-mini" onclick="showToast('已发送重启指令给 ${d.name}')">远程重启</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+renderDevices();
+
+/* ============ LIVE TICKET / QUEUE NUMBERS ============ */
+let queueCount = 5;
+function bumpQueue(){
+  queueCount = Math.max(1, queueCount + (Math.random()>0.5?1:-1));
+  document.getElementById('sideQueueCount').textContent = queueCount + ' 人';
+  document.getElementById('ticketQueue').textContent = queueCount;
+  document.getElementById('queueBadge').textContent = queueCount + ' 人';
+}
+setInterval(bumpQueue, 4000);
+
+/* ============ NAV SWITCHING ============ */
+document.querySelectorAll('.nav-item').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.nav-item').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+    document.getElementById('view-'+btn.dataset.view).classList.add('active');
+  });
+});
+
+/* ============ AI DIAGNOSIS CHAT ============ */
+const aiMessages = document.getElementById('aiMessages');
+const aiKnowledge = [
+  {kw:['卡纸'], reply:`检测到该型号近期卡纸报警记录。建议按以下步骤处理：
+    <div class="step"><span class="num">1</span><span>打开后盖，缓慢取出卡住的纸张，注意不要撕裂</span></div>
+    <div class="step"><span class="num">2</span><span>检查纸盒内纸张是否受潮或叠放不齐</span></div>
+    <div class="step"><span class="num">3</span><span>清洁进纸轮，减少摩擦力不足导致的卡纸</span></div>
+    若清理后仍报警，可能是传感器故障，建议远程重启设备或联系工程师上门。`},
+  {kw:['条纹','模糊','颜色'], reply:`打印出现条纹通常与墨盒或硒鼓有关：
+    <div class="step"><span class="num">1</span><span>查看当前设备墨盒余量（概览页可见 CMYK 数值）</span></div>
+    <div class="step"><span class="num">2</span><span>取出对应颜色墨盒轻轻摇匀后装回</span></div>
+    <div class="step"><span class="num">3</span><span>执行打印头清洁程序（设备面板 → 维护 → 清洁喷嘴）</span></div>
+    如条纹集中在单一颜色，大概率需要更换该颜色墨盒。`},
+  {kw:['网络','连接','离线'], reply:`该设备当前网络状态异常，云端诊断结果如下：
+    <div class="step"><span class="num">1</span><span>确认打印机与路由器处于同一局域网段</span></div>
+    <div class="step"><span class="num">2</span><span>检查网线/Wi-Fi 指示灯是否常亮</span></div>
+    <div class="step"><span class="num">3</span><span>在设备面板重新获取 IP 地址（设置 → 网络 → 自动获取）</span></div>
+    重新联网后设备状态会在本页自动刷新为"在线"。`},
+  {kw:['缺墨','墨盒','没墨'], reply:`已读取墨盒余量数据。当余量低于 15% 时会提前提醒更换，避免打印中断：
+    <div class="step"><span class="num">1</span><span>在概览页查看 C/M/Y/K 各色余量条</span></div>
+    <div class="step"><span class="num">2</span><span>前往驱动下载页对应品牌可找到原装耗材购买渠道</span></div>
+    <div class="step"><span class="num">3</span><span>更换后建议执行一次校准打印</span></div>`},
+];
+function aiReplyFor(text){
+  const hit = aiKnowledge.find(k=>k.kw.some(w=>text.includes(w)));
+  if(hit) return hit.reply;
+  return `已收到你的描述，云端诊断引擎正在结合设备日志分析中。初步建议先确认设备电源与网络连接正常，若问题持续，我可以为你生成一份工单交由工程师处理。`;
+}
+function appendMsg(text, who){
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  div.innerHTML = text;
+  aiMessages.appendChild(div);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+}
+function sendAI(text){
+  if(!text.trim()) return;
+  appendMsg(text, 'user');
+  document.getElementById('aiInput').value = '';
+  const typing = document.createElement('div');
+  typing.className = 'typing';
+  typing.innerHTML = '<span></span><span></span><span></span>';
+  aiMessages.appendChild(typing);
+  aiMessages.scrollTop = aiMessages.scrollHeight;
+  setTimeout(()=>{
+    typing.remove();
+    appendMsg(aiReplyFor(text), 'bot');
+  }, 900 + Math.random()*500);
+}
+document.getElementById('aiSend').addEventListener('click', ()=> sendAI(document.getElementById('aiInput').value));
+document.getElementById('aiInput').addEventListener('keydown', e=>{ if(e.key==='Enter') sendAI(e.target.value); });
+document.querySelectorAll('.quick-tag').forEach(t=> t.addEventListener('click', ()=> sendAI(t.dataset.q)));
+function askAIAbout(name){
+  document.querySelector('[data-view="dashboard"]').click();
+  sendAI(name + ' 出现异常，请帮我诊断');
+}
+
+/* ============ PRINT UPLOAD VIEW ============ */
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+dropzone.addEventListener('click', ()=> fileInput.click());
+['dragover','dragleave','drop'].forEach(evt=>{
+  dropzone.addEventListener(evt, e=>{
+    e.preventDefault();
+    dropzone.classList.toggle('drag', evt==='dragover');
+  });
+});
+let pendingFile = null;
+dropzone.addEventListener('drop', e=>{
+  const f = e.dataTransfer.files[0];
+  if(f){ pendingFile = f; dropzone.querySelector('h3').textContent = '已选择: ' + f.name; }
+});
+fileInput.addEventListener('change', e=>{
+  const f = e.target.files[0];
+  if(f){ pendingFile = f; dropzone.querySelector('h3').textContent = '已选择: ' + f.name; }
+});
+
+document.querySelectorAll('.seg').forEach(seg=>{
+  seg.querySelectorAll('button').forEach(b=> b.addEventListener('click', ()=>{
+    seg.querySelectorAll('button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+  }));
+});
+let copies = 1;
+const cntVal = document.getElementById('cntVal');
+document.getElementById('cntPlus').addEventListener('click', ()=>{ copies++; cntVal.textContent = copies; });
+document.getElementById('cntMinus').addEventListener('click', ()=>{ copies = Math.max(1, copies-1); cntVal.textContent = copies; });
+
+const avatarColors = ['#2451FF','#E23D82','#05B4D6','#F0B400','#1FAE6B'];
+const fmtLabel = {none:'原格式', pdf:'PDF', docx:'Word', jpg:'JPG图片', original:'原格式'};
+let queueJobs = [
+  {name:'季度预算表.xlsx', user:'李婷', pct:72, fmt:'pdf'},
+  {name:'合同扫描件.pdf', user:'王强', pct:35, fmt:'none'},
+  {name:'会议纪要.docx', user:'陈曦', pct:100, fmt:'docx'},
+];
+function renderQueue(){
+  const list = document.getElementById('queueList');
+  list.innerHTML = queueJobs.map((j,i)=>{
+    const done = j.pct>=100;
+    return `
+    <div class="queue-row">
+      <div class="avatar" style="background:${avatarColors[i%avatarColors.length]};">${j.user[0]}</div>
+      <div class="queue-info">
+        <div class="fname">${j.name} <span style="font-size:10px; font-weight:700; color:var(--brand); background:var(--brand-soft); padding:2px 6px; border-radius:5px; margin-left:4px; font-family:'JetBrains Mono';">${fmtLabel[j.fmt]||'原格式'}</span></div>
+        <div class="fmeta">${j.user} · 行政前台 · HP Laser MFP 136a</div>
+        ${done
+          ? `<div style="display:flex; gap:6px; margin-top:7px;">
+               <button class="btn-mini" onclick="openViewer('${j.name}','${fmtLabel[j.fmt]||'原格式'} · 打印完成于刚刚')">查看文档</button>
+               <button class="btn-mini" onclick="showToast('已开始下载：${j.name}')">下载</button>
+             </div>`
+          : `<div class="progress-bar"><i style="width:${j.pct}%;"></i></div>`}
+      </div>
+      <div class="queue-pct">${done ? '<span style="color:var(--success); font-weight:700;">已完成</span>' : j.pct+'%'}</div>
+    </div>`;
+  }).join('');
+}
+renderQueue();
+setInterval(()=>{
+  queueJobs.forEach(j=>{ if(j.pct<100) j.pct = Math.min(100, j.pct + Math.ceil(Math.random()*8)); });
+  if(queueJobs.length>5) queueJobs = queueJobs.slice(-5);
+  renderQueue();
+}, 2500);
+
+document.getElementById('submitPrint').addEventListener('click', ()=>{
+  const name = pendingFileName || '未命名文档.pdf';
+  const fmt = document.getElementById('convertPick').value;
+  queueJobs.push({name, user:'我', pct:2, fmt});
+  renderQueue();
+  showToast('已加入打印队列：' + name + (fmt!=='none' ? '（将转换为 '+fmtLabel[fmt]+'）' : ''));
+  pendingFileName = null;
+  dropzone.querySelector('h3').textContent = '拖拽文件到这里，或点击选择';
+});
+
+/* ============ SCAN / CONVERT VIEW ============ */
+const scans = [
+  {name:'客户合同_扫描件', pages:'6 页', fmt:'PDF', done:true},
+  {name:'员工入职表', pages:'2 页', fmt:'PDF', done:true},
+  {name:'部门会议白板', pages:'1 页', fmt:'图片', done:false},
+  {name:'报销单据合集', pages:'9 页', fmt:'PDF', done:true},
+];
+function renderScans(){
+  const grid = document.getElementById('scanGrid');
+  grid.innerHTML = scans.map(s=>`
+    <div class="card scan-card">
+      <div class="scan-thumb">
+        <span class="format-badge">${s.fmt}</span>
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#B7BCC6" stroke-width="1.6"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      </div>
+      <div class="scan-body">
+        <div class="scan-name">${s.name}</div>
+        <div class="scan-meta">${s.pages} · ${s.done? '已生成可下载文档' : 'AI 转换中…'}</div>
+        <div class="scan-actions">
+          ${s.done
+            ? `<button class="btn-mini" onclick="openViewer('${s.name}', '${s.pages} · ${s.fmt} · 已转换完成')">查看</button>
+               <button class="btn-mini" onclick="showToast('已开始下载：${s.name}.pdf')">下载 PDF</button>
+               <button class="btn-mini" onclick="showToast('已开始下载：${s.name}.docx')">转 Word</button>`
+            : `<button class="btn-mini" disabled style="opacity:0.5;">处理中…</button>`}
+        </div>
+      </div>
+    </div>`).join('');
+}
+renderScans();
+document.getElementById('convertAllBtn').addEventListener('click', ()=>{
+  scans.forEach(s=> s.done = false);
+  renderScans();
+  showToast('AI 正在识别并转换所有扫描文档…');
+  setTimeout(()=>{
+    scans.forEach(s=> s.done = true);
+    renderScans();
+    showToast('全部文档转换完成，可下载');
+  }, 2200);
+});
+
+/* ============ DRIVERS VIEW ============ */
+const drivers = [
+  {name:'HP Laser MFP 136a 驱动（默认）', meta:'Windows 11 / 10 · v42.8 · 112MB · 含扫描组件'},
+  {name:'HP LaserJet Pro M404dn 驱动', meta:'Windows 11 / 10 · v52.3 · 48MB'},
+  {name:'HP Color LaserJet M255 驱动', meta:'macOS 14+ · v12.1 · 61MB'},
+  {name:'Canon iR2625 UFRII 驱动', meta:'Windows 10 · v3.10 · 38MB'},
+  {name:'Canon LBP6230 驱动', meta:'Linux (deb/rpm) · v2.70 · 22MB'},
+  {name:'Epson L15168 一体机驱动', meta:'Windows / macOS 通用 · v6.02 · 76MB'},
+  {name:'Epson WF-C5390 驱动', meta:'macOS 14+ · v4.4 · 55MB'},
+];
+document.getElementById('driverList').innerHTML = drivers.map(d=>{
+  const isDefault = d.name.includes('默认');
+  return `
+  <div class="driver-row" style="${isDefault ? 'border-color:var(--brand); background:var(--brand-soft);' : ''}">
+    <div class="driver-icon" style="${isDefault ? 'background:#fff;' : ''}">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2451FF" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    </div>
+    <div class="driver-info">
+      <div class="driver-name">${d.name} ${isDefault ? '<span style="font-size:10px; background:var(--brand); color:#fff; padding:2px 7px; border-radius:6px; font-family:JetBrains Mono; margin-left:6px; vertical-align:middle;">当前设备</span>' : ''}</div>
+      <div class="driver-meta mono">${d.meta}</div>
+    </div>
+    <button class="btn btn-outline" onclick="showToast('开始下载：${d.name}')">下载</button>
+  </div>`;
+}).join('');
+
+/* ============ LOGIN MODAL ============ */
+const loginModal = document.getElementById('loginModal');
+document.getElementById('loginBtn').addEventListener('click', ()=> loginModal.style.display='flex');
+document.getElementById('closeLogin').addEventListener('click', ()=> loginModal.style.display='none');
+loginModal.addEventListener('click', e=>{ if(e.target===loginModal) loginModal.style.display='none'; });
+document.querySelectorAll('.login-tabs button').forEach(b=> b.addEventListener('click', ()=>{
+  document.querySelectorAll('.login-tabs button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+}));
+function setLoggedIn(name){
+  document.getElementById('topbarUser').innerHTML = `
+    <div class="avatar" style="background:#2451FF;">${name[0]}</div>
+    <span style="color:#fff; font-size:13px; font-weight:600;">${name}</span>`;
+  loginModal.style.display='none';
+}
+document.getElementById('doLogin').addEventListener('click', ()=>{ setLoggedIn('李婷'); showToast('登录成功'); });
+document.getElementById('guestLogin').addEventListener('click', ()=>{ setLoggedIn('游客'); showToast('已以游客身份进入'); });
+
+/* ============ DOCUMENT VIEWER (PDF-style, paginated) ============ */
+const viewerModal = document.getElementById('viewerModal');
+let viewerPages = [];
+let viewerCur = 1;
+let viewerZoom = 100;
+
+function genPageLines(seed){
+  // deterministic-ish pseudo-random line widths per page for visual variety
+  const rows = 13 + (seed % 4);
+  const out = [];
+  for(let i=0;i<rows;i++){
+    out.push(40 + Math.floor(((seed*7+i*13)%9)) * 6.2);
+  }
+  return out;
+}
+
+function parsePageCount(meta){
+  const m = (meta||'').match(/(\d+)\s*页/);
+  return m ? parseInt(m[1]) : null;
+}
+
+function openViewer(title, meta, pageCountOverride){
+  const total = pageCountOverride || parsePageCount(meta) || (2 + (title.length % 3));
+  viewerPages = Array.from({length: total}, (_, i) => genPageLines(i+1));
+  viewerCur = 1;
+  viewerZoom = 100;
+  document.getElementById('viewerTitle').textContent = title;
+  document.getElementById('viewerMeta').textContent = meta;
+  document.getElementById('pageTotal').textContent = total;
+  document.getElementById('zoomLabel').textContent = '100%';
+  document.getElementById('viewerPageWrap').style.transform = 'scale(1)';
+  renderViewerPage(title);
+  viewerModal.style.display = 'flex';
+}
+
+function renderViewerPage(title){
+  const lines = viewerPages[viewerCur - 1];
+  const isFirst = viewerCur === 1;
+  document.getElementById('pageCur').textContent = viewerCur;
+  document.getElementById('viewerPage').innerHTML = `
+    ${isFirst ? `<div style="font-weight:700; font-size:14px; margin-bottom:4px; color:var(--ink);">${title.replace(/\.[^.]+$/,'')}</div>
+    <div style="font-size:10.5px; color:var(--ink-faint); margin-bottom:16px;">由 墨云 InkCloud 云端识别生成</div>` : `<div style="height:8px;"></div>`}
+    ${lines.map(w=>`<div style="height:7px; width:${Math.min(w,96)}%; background:#ECEEF2; border-radius:3px; margin-bottom:10px;"></div>`).join('')}
+  `;
+}
+
+document.getElementById('prevPage').addEventListener('click', ()=>{
+  if(viewerCur>1){ viewerCur--; renderViewerPage(document.getElementById('viewerTitle').textContent); }
+});
+document.getElementById('nextPage').addEventListener('click', ()=>{
+  if(viewerCur<viewerPages.length){ viewerCur++; renderViewerPage(document.getElementById('viewerTitle').textContent); }
+});
+document.getElementById('zoomIn').addEventListener('click', ()=>{
+  viewerZoom = Math.min(150, viewerZoom+15);
+  applyZoom();
+});
+document.getElementById('zoomOut').addEventListener('click', ()=>{
+  viewerZoom = Math.max(70, viewerZoom-15);
+  applyZoom();
+});
+function applyZoom(){
+  document.getElementById('zoomLabel').textContent = viewerZoom + '%';
+  document.getElementById('viewerPageWrap').style.transform = 'scale(' + (viewerZoom/100) + ')';
+}
+document.getElementById('closeViewer').addEventListener('click', ()=> viewerModal.style.display='none');
+document.getElementById('viewerClose2').addEventListener('click', ()=> viewerModal.style.display='none');
+document.getElementById('viewerDownload').addEventListener('click', ()=>{
+  showToast('已开始下载：' + document.getElementById('viewerTitle').textContent);
+});
+viewerModal.addEventListener('click', e=>{ if(e.target===viewerModal) viewerModal.style.display='none'; });
+
+/* ============ TOAST ============ */
+let toastTimer;
+function showToast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=> t.classList.remove('show'), 2600);
+}
+</script>
+</body>
+</html>
